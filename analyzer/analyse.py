@@ -155,7 +155,7 @@ def report(db, country="", field="", year=""):
 
 
 if __name__ == "__main__":
-    db = sqlite3.connect("research.sqlite")
+    db = sqlite3.connect(Path(__file__).with_name("research.sqlite"))
     mode,*args = sys.argv[1:]
     if mode=="report":
         print(json.dumps(report(db,*args)))
@@ -165,4 +165,5 @@ if __name__ == "__main__":
         save(db,Path(args[0]))
     else:
         raise ValueError(mode)
+
 
