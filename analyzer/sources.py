@@ -86,7 +86,7 @@ if __name__=="__main__":
         from excel import read_book
         data=read_book(args.xlsx)
     else:
-        data=json.loads((ROOT/"data/sources.json").read_text("utf-8-sig"))
+        data=json.loads((ROOT.parent/"outputs/data/sources.json").read_text("utf-8-sig"))
     urls=list(dict.fromkeys(urldefrag(r[3]).url for tab in data[1:] for r in tab[1:]))
     with ThreadPoolExecutor(8) as pool:
         print(Counter(x["status"] for x in pool.map(lambda url: fetch(url, args.retry),urls)))

@@ -5,13 +5,14 @@ from hashlib import sha256
 from pathlib import Path
 from urllib.parse import urldefrag, urlsplit
 import argparse
+import csv
 import json
 import re
 import sqlite3
 
 ROOT = Path(__file__).resolve().parent
-DATA = ROOT / "data"
-DATABASE = ROOT / "annual.sqlite"
+DATA = ROOT.parent / "outputs" / "data"
+DATABASE = DATA / "annual.sqlite"
 YEARS = range(2019, 2027)
 SHEETS = ("Министерства Японии", "Другие издатели")
 
@@ -35,13 +36,13 @@ def as_date(value):
 
 def coverage(code, url, registry):
     base = urldefrag(url).url
-    cached = DATA/"sources"/(sha256(base.encode()).hexdigest()+".json")
+    cached = ROOT/"data"/"sources"/(sha256(base.encode()).hexdigest()+".json")
     entry = load(cached) if cached.exists() else {}
     online = registry.get("access", {}).get(code, {})
     if entry.get("status") == "text" and "warp.ndl.go.jp" not in base:
         return "Текст извлечён"
     if online.get("url") == url:
-        return {"web":"Веб-версия", "snippet":"Фрагмент в поиске"}[online["method"]]
+        return {"web":"Веб-версия", "snippet":"Фрагмент в поиске", "text":"Текст извлечён"}[online["method"]]
     return "Проверить оригинал"
 
 
@@ -183,11 +184,17 @@ def main():
         docs, records = validate(tabs,registry)
         print(len(docs),len(records),Counter(d["access"] for d in docs.values()))
         return
-    DATA.mkdir(exist_ok=True)
+    DATA.mkdir(parents=True,exist_ok=True)
     with sqlite3.connect(DATABASE) as db:
         build(db,tabs,registry)
         result=report(db)
     (DATA/"report.json").write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding="utf8")
+    with (DATA/"annual.csv").open("w", encoding="utf-8-sig", newline="") as out:
+        writer = csv.writer(out, delimiter=";")
+        writer.writerow(["Период", "Год", "Документы", "Запуски инициатив"])
+        for label, scope in [("2019–2026", result), ("06.2019–10.2026", result["study"])]:
+            if scope:
+                writer.writerows((label, x["year"], x["documents"], x["starts"]) for x in scope["annual"])
     print(result["annual"], result["status"],result["context"])
 
 
