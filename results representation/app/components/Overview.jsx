@@ -1,33 +1,42 @@
+import Link from 'next/link'
+import {ArrowUpRight,Files,Flag,CalendarDays} from 'lucide-react'
 import {Card} from '../card'
 import {Chart} from './AnnualChart'
-import {ArrowUpRight,Download,FileText,Flag,CircleHelp} from 'lucide-react'
-import {series} from '../lib/catalog.mjs'
-import {saveCSV} from '../lib/csv.mjs'
-export function Overview({data,open}){
- const annual=data.annual
- const study=data.study
- const count=data.status.count||0
- const items=[[FileText,data.documents.length,'Документы','documents'],[Flag,count,'Новые инициативы','initiatives'],[CircleHelp,data.status.review||0,'Уточнить запуск','initiatives','review']]
+import {series,url} from '../lib/catalog.mjs'
+
+export function Overview({data,open,params}){
+ const period=params.period
+ const scope=(initiative,year)=>({period,year,status:initiative?'count':undefined})
+ const review=[
+  ['Уточнить год запуска',data.review,'initiatives','review'],
+  ['Проверить оригиналы',data.limited,'documents','limited'],
+  ['Документы без привязки',data.context,'documents','context'],
+  ['Инициативы до 2019 года',data.earlier,'initiatives','earlier']
+ ]
  return <>
- <div className="stats">{items.map(([Icon,n,title,t,s])=><button key={title} onClick={()=>open(t,{status:s})}>
-  <Icon size={20}/><span>{title}</span><b>{n}</b><ArrowUpRight size={17}/></button>)}</div>
- <div className="panels">
- <Card><h2>Динамика за восемь лет</h2><div className="legend">{series.map(l=><span key={l}>{l}</span>)}</div>
- <Chart data={data} open={open}/><p className="hint">Выберите столбец, чтобы открыть записи за год.</p></Card>
- <Card><div className="line"><h2>Годовые итоги</h2><button className="save" onClick={()=>saveCSV('Динамика',[['Год',...series],...annual.map(x=>[x.year,x.documents,x.starts])])}><Download size={15}/>CSV</button></div>
- <table><thead><tr><th>Год</th><th>Документы</th><th>Запуски</th></tr></thead><tbody>{annual.map(x=>
- <tr key={x.year}><td>{x.year}</td><td><button onClick={()=>open('documents',{year:x.year})}>{x.documents}</button></td><td><button onClick={()=>open('initiatives',{year:x.year})}>{x.starts}</button></td></tr>)}</tbody>
- <tfoot><tr><td>Всего</td><td>{data.documents.length}</td><td>{count}</td></tr></tfoot></table></Card></div>
- {study&&<Card><div className="line"><h2>По плану исследования · июнь 2019 — октябрь 2026</h2>
- <button className="save" onClick={()=>saveCSV('Период исследования',[['Год',...series],...study.annual.map(x=>[x.year,x.documents,x.starts])])}><Download size={15}/>CSV</button></div>
- <p>Документов — <b>{data.documents.length-study.documents.length}</b>. Запусков — <b>{count-study.starts.length}</b>. Выше показана вся таблица за 2019–2026 годы.</p>
- <div className="links">{study.documents.map(k=><button key={k} onClick={()=>open('documents',{exactId:k})}>За рамками периода · документ {k}</button>)}
- {study.starts.map(k=><button key={k} onClick={()=>open('initiatives',{exactId:k})}>За рамками периода · запуск {k}</button>)}</div>
- </Card>}
- <Card><h2>Что вошло в подсчёт</h2>
- <p>Документ относится к году из таблицы, инициатива — только к году запуска. Включены двусторонние, региональные и другие международные форматы. Мероприятия одной программы и её повторные упоминания не увеличивают число запусков.</p>
- <div className="links"><button onClick={()=>open('initiatives',{status:'earlier'})}>Начались раньше · {data.status.earlier||0}</button>
- <button onClick={()=>open('documents',{status:'context'})}>Только контекст · {data.context}</button>
- <button onClick={()=>open('method')}>Как считали <ArrowUpRight size={14}/></button></div></Card>
+  <p className="intro">Сотрудничество Японии с Вьетнамом и Сингапуром в области ИИ и кибербезопасности</p>
+  <div className="metrics">
+   <Link href={url('documents',scope(false))}><span><Files/>Документы</span><strong>{data.documents}</strong><ArrowUpRight/></Link>
+   <Link href={url('initiatives',scope(true))}><span><Flag/>Запуски инициатив</span><strong>{data.starts}</strong><ArrowUpRight/></Link>
+   <div><span><CalendarDays/>Период анализа</span><strong>{period?'06.2019 – 10.2026':'2019 – 2026'}</strong></div>
+  </div>
+  <div className="panels">
+   <Card><h2>Динамика по годам</h2>
+    <div className="legend">{series.map(l=><span key={l}>{l}</span>)}</div>
+    <Chart data={data} open={(target,{year})=>open(target,scope(target==='initiatives',year))}/>
+   </Card>
+   <Card className="totals"><h2>Годовые итоги</h2>
+    <table><thead><tr><th>Год</th><th>Документы</th><th>Запуски</th></tr></thead><tbody>
+     {data.annual.map(x=><tr key={x.year}><td>{x.year}</td><td><Link href={url('documents',scope(false,x.year))}>{x.documents}</Link></td>
+     <td><Link href={url('initiatives',scope(true,x.year))}>{x.starts}</Link></td></tr>)}
+    </tbody><tfoot><tr><td>Всего</td><td>{data.documents}</td><td>{data.starts}</td></tr></tfoot></table>
+   </Card>
+  </div>
+  {period&&<p className="exclusions">За пределами периода диплома
+   {data.excluded.documents.map(k=><Link key={k} href={url('documents',{},k)}>Документ {k}</Link>)}
+   {data.excluded.starts.map(k=><Link key={k} href={url('initiatives',{},k)}>Запуск {k}</Link>)}</p>}
+  <Card className="checks"><h2>Проверка всего корпуса</h2>
+   <div>{review.map(([label,count,target,status])=><Link key={label} href={url(target,{status})}>{label}<b>{count}</b><ArrowUpRight/></Link>)}</div>
+  </Card>
  </>
 }

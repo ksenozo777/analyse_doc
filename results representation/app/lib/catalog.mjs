@@ -1,19 +1,19 @@
+export const titles={overview:'Обзор',documents:'Документы',initiatives:'Инициативы',participation:'Участие стран',method:'Методика'}
 export const statuses={count:'Запуск в периоде',earlier:'До 2019 года',review:'Год не установлен'}
-export const formats=['Вьетнам','Сингапур','АСЕАН','Другие форматы']
-export const tabs=['По годам','Инициативы','Документы','Методика']
-export const series=['Документы','Новые инициативы']
-export const pages=['overview','initiatives','documents','method']
-
-export function filterRows(data,{init,year='',scope='',status='',q='',exactId=''}) {
- return (init?data.initiatives:data.documents).filter(r=>{
- if(exactId && r.id!==exactId)return false
- if(year&&r.year!==Number(year))return false
- if(scope&&(init?r.scope:r.sheet)!==scope)return false
- if(init&&status&&r.status!==status)return false
- if(!init&&status==='context'&&!r.context)return false
- if(!init&&status==='limited'&&!['Проверить оригинал','Фрагмент в поиске'].includes(r.access))return false
- if(!init&&status==='missing'&&r.access!=='Проверить оригинал')return false
- const words=init?[r.id,r.name,r.note,...r.documents]:[r.id,r.title,r.summary,r.publisher,r.field,...r.initiatives,...r.groups]
- return words.join(' ').toLowerCase().includes(q.trim().toLowerCase())
- })
+export const series=['Документы','Запуски инициатив']
+export const columns={
+ documents:{id:'Код',date:'Дата',title:'Документ',publisher:'Издатель',field:'Тематика',links:'Связи'},
+ initiatives:{id:'Код',year:'Запуск',name:'Инициатива',scope:'Формат',status:'Статус',links:'Документы'},
+ participation:{id:'Код',name:'Инициатива',country:'Страна',date:'Дата сведений',role:'Роль',source:'Источник'}
+}
+export function url(view,params={},id=''){
+ const query=new URLSearchParams()
+ for(const [k,v] of Object.entries(params))if(v!=null&&v!=='')query.set(k,v)
+ return (view==='overview'?'/':'/'+view)+(id?'/'+encodeURIComponent(id):'')+(query.size?'?'+query:'')
+}
+export function csvUrl(view,params){
+ const query=new URLSearchParams({...params,view,format:'csv'})
+ query.delete('page')
+ query.delete('id')
+ return '/api/results?'+query
 }
