@@ -1,43 +1,192 @@
-import Link from 'next/link'
-import {ArrowLeft,ArrowUpRight} from 'lucide-react'
-import {Card} from '../card'
-import {statuses,url,titles} from '../lib/catalog.mjs'
+import Link from "next/link"
+import { ArrowLeft, ArrowUpRight, Info } from "lucide-react"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import {
+  Table,
+  TableHeader,
+  TableBody,
+  TableHead,
+  TableRow,
+  TableCell,
+} from "@/components/ui/table"
+import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert"
+import { Button } from "@/components/ui/button"
+import { Badge } from "@/components/ui/badge"
+import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
+import { Separator } from "@/components/ui/separator"
+import { statuses, url, titles } from "../lib/catalog.mjs"
 
-function Source({href,children}){
- return href?<a className="button" href={href} target="_blank" rel="noopener noreferrer">{children}<ArrowUpRight/></a>:null
+function Source({ href, children }) {
+  return href ? (
+    <Button asChild variant="outline">
+      <a href={href} target="_blank" rel="noopener noreferrer">
+        {children}
+        <ArrowUpRight />
+      </a>
+    </Button>
+  ) : null
 }
 
-export function Entry({view,params,data:{record:r,related}}){
- const doc=view==='documents'
- const other=doc?'initiatives':'documents'
- const {from,...filters}=params
- const origin=from==='participation'?from:view
- const meta=doc?[
-  ['Дата документа',r.date],['Издатель',r.publisher],['Вид документа',r.kind],['Тематика',r.field],['Упомянутые страны',r.location],
-  ['Лист',r.sheet],['Группы',r.groups.join(' / ')],['Доступ',r.access]
- ]:[['Год запуска',r.year||'Не установлен'],['Статус',statuses[r.status]],['Формат',r.scope],
-    ['Событие',r.event],['Основной документ',<Link href={url('documents',{},r.source)}>{r.source}</Link>]]
- return <>
-  <Link className="back" href={url(origin,filters)}><ArrowLeft/> {titles[origin]}</Link>
-  <div className="detailHeading"><span>{r.id}</span><h1>{r.title||r.name}</h1></div>
-  <div className="details">
-   <Card><h2>{doc?'Краткое описание':'Основание датировки'}</h2>
-    <p>{doc?r.summary:r.note}</p>
-    {doc&&r.note&&<p>{r.note}</p>}
-    {r.context&&<p><b>Только контекст. </b>{r.context}</p>}
-    <div className="actions">
-     <Source href={doc?r.url:related.find(d=>d.id===r.source)?.url}>{doc?'Оригинал':'Документ '+r.source}</Source>
-     <Source href={r.alt||r.reference}>{doc?'Другой источник':'Источник датировки'}</Source>
-    </div>
-    {Object.entries(r.participation||{}).map(([country,x])=><p key={country}><b>{country} · {x.date}</b><br/>{x.role} <Link href={url('documents',{},x.source)}>{x.source}</Link></p>)}
-   </Card>
-   <Card><h2>Сведения</h2><dl>{meta.map(([k,v])=>v?<div key={k}><dt>{k}</dt><dd>{v}</dd></div>:null)}</dl></Card>
-  <Card className="related"><h2>{doc?'Связанные инициативы':'Связанные документы'} <small>{related.length}</small></h2>
-   {related.length?<div className="scroll"><table><thead><tr><th>Код</th><th>{doc?'Запуск':'Дата'}</th><th>Название</th></tr></thead>
-    <tbody>{related.map(x=><tr key={x.id}><td className="id"><Link href={url(other,{},x.id)}>{x.id}</Link></td>
-    <td className="date">{x.date||x.year||statuses[x.status]}</td><td><Link href={url(other,{},x.id)}>{x.title||x.name}</Link></td></tr>)}</tbody>
-   </table></div>:<p>Для этой записи связи не установлены.</p>}
-  </Card>
-  </div>
- </>
+export function Entry({ view, params, data: { record: r, related } }) {
+  const doc = view === "documents"
+  const other = doc ? "initiatives" : "documents"
+  const { from, ...filters } = params
+  const origin = from === "participation" ? from : view
+  const meta = doc
+    ? [
+        ["Дата документа", r.date],
+        ["Издатель", r.publisher],
+        ["Вид документа", r.kind],
+        ["Тематика", r.field],
+        ["Упомянутые страны", r.location],
+        ["Лист", r.sheet],
+        ["Группы", r.groups.join(" / ")],
+        ["Доступ", r.access],
+      ]
+    : [
+        [
+          "Год запуска",
+          r.year || (r.status === "earlier" ? "До 2019" : "Не установлен"),
+        ],
+        ["Статус", statuses[r.status]],
+        ["Формат", r.scope],
+        ["Событие", r.event],
+        [
+          "Основной документ",
+          <Link className="record-link" href={url("documents", {}, r.source)}>
+            {r.source}
+          </Link>,
+        ],
+      ]
+  return (
+    <>
+      <Button size="sm" className="-ml-2 self-start" variant="ghost" asChild>
+        <Link href={url(origin, filters)}>
+          <ArrowLeft /> {titles[origin]}
+        </Link>
+      </Button>
+      <div className="space-y-2">
+        <Badge variant="secondary" className="font-mono">
+          {r.id}
+        </Badge>
+        <h1 className="wrap-anywhere">{r.title || r.name}</h1>
+      </div>
+      <div className="grid items-start gap-5 lg:grid-cols-[1.55fr_1fr] lg:grid-rows-[auto_1fr]">
+        <Card className="gap-4">
+          <CardHeader>
+            <CardTitle>
+              {doc ? "Краткое описание" : "Основание датировки"}
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4 leading-relaxed text-muted-foreground">
+            <p>{doc ? r.summary : r.note}</p>
+            {doc && r.note && <p>{r.note}</p>}
+            {r.context && (
+              <Alert>
+                <Info />
+                <AlertTitle>Только контекст</AlertTitle>
+                <AlertDescription>{r.context}</AlertDescription>
+              </Alert>
+            )}
+            <div className="flex flex-wrap gap-2">
+              <Source
+                href={doc ? r.url : related.find((d) => d.id === r.source)?.url}
+              >
+                {doc ? "Оригинал" : "Документ " + r.source}
+              </Source>
+              <Source href={r.alt || r.reference}>
+                {doc ? "Другой источник" : "Источник датировки"}
+              </Source>
+            </div>
+            {Object.entries(r.participation || {}).map(([country, x]) => (
+              <div key={country} className="space-y-2">
+                <Separator />
+                <p className="font-medium text-foreground">
+                  {country} · {x.date}
+                </p>
+                <p>
+                  {x.role}{" "}
+                  <Link
+                    className="record-link"
+                    href={url("documents", {}, x.source)}
+                  >
+                    {x.source}
+                  </Link>
+                </p>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+        <Card className="gap-3 lg:col-start-2 lg:row-start-1 lg:row-span-2">
+          <CardHeader>
+            <CardTitle>Сведения</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <dl className="divide-y">
+              {meta.map(([k, v]) =>
+                v ? (
+                  <div
+                    key={k}
+                    className="flex justify-between gap-4 py-2.5 text-[13px]"
+                  >
+                    <dt className="text-muted-foreground">{k}</dt>
+                    <dd className="max-w-3/5 text-right font-medium wrap-anywhere">
+                      {v}
+                    </dd>
+                  </div>
+                ) : null,
+              )}
+            </dl>
+          </CardContent>
+        </Card>
+        <Card className="min-w-0 gap-4 overflow-hidden pb-0">
+          <CardHeader>
+            <CardTitle>
+              {doc ? "Связанные инициативы" : "Связанные документы"}{" "}
+              <Badge variant="secondary">{related.length}</Badge>
+            </CardTitle>
+          </CardHeader>
+          {related.length ? (
+            <Table className="[&_td]:px-4 [&_td]:py-3 [&_th]:px-4">
+              <TableHeader className="bg-muted/60">
+                <TableRow>
+                  <TableHead>Код</TableHead>
+                  <TableHead>{doc ? "Запуск" : "Дата"}</TableHead>
+                  <TableHead>Название</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {related.map((x) => (
+                  <TableRow key={x.id}>
+                    <TableCell>
+                      <Link
+                        className="record-code record-link"
+                        href={url(other, {}, x.id)}
+                      >
+                        {x.id}
+                      </Link>
+                    </TableCell>
+                    <TableCell className="text-[13px] text-muted-foreground">
+                      {x.date || x.year || statuses[x.status]}
+                    </TableCell>
+                    <TableCell className="min-w-44 whitespace-normal">
+                      <Link className="record-link" href={url(other, {}, x.id)}>
+                        {x.title || x.name}
+                      </Link>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          ) : (
+            <Empty>
+              <EmptyHeader>
+                <EmptyTitle>Связи не установлены</EmptyTitle>
+              </EmptyHeader>
+            </Empty>
+          )}
+        </Card>
+      </div>
+    </>
+  )
 }
