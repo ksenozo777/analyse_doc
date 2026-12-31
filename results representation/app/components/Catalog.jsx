@@ -8,10 +8,11 @@ import {
   ChevronRight,
   Search,
   RotateCcw,
+  X,
   SlidersHorizontal,
   SearchX,
 } from "lucide-react"
-import { Card, CardContent, CardFooter } from "@/components/ui/card"
+import { Card, CardFooter } from "@/components/ui/card"
 import {
   Table,
   TableHeader,
@@ -30,10 +31,14 @@ import {
   SelectContent,
 } from "@/components/ui/select"
 import {
-  Collapsible,
-  CollapsibleTrigger,
-  CollapsibleContent,
-} from "@/components/ui/collapsible"
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetDescription,
+  SheetTrigger,
+  SheetFooter,
+} from "@/components/ui/sheet"
 import {
   Pagination,
   PaginationContent,
@@ -65,14 +70,14 @@ const labels = {
   period: "Период",
   initiative: "Инициатива",
 }
-const additional = [
-  "sheet",
-  "access",
-  "status",
-  "kind",
-  "initiative",
-  "location",
-  "group",
+const filterGroups = [
+  ["Период", ["period", "year"]],
+  [
+    "Классификация",
+    ["field", "scope", "country", "location", "initiative", "group"],
+  ],
+  ["Источник", ["publisher", "kind", "sheet"]],
+  ["Проверка", ["status", "access"]],
 ]
 
 function SearchBox({ q, update }) {
@@ -93,7 +98,7 @@ function SearchBox({ q, update }) {
   }
   return (
     <form
-      className="relative min-w-0 flex-[1_1_210px] max-sm:basis-full"
+      className="relative min-w-0 flex-1 sm:max-w-md"
       onSubmit={(e) => {
         e.preventDefault()
         clearTimeout(timer.current)
@@ -125,14 +130,13 @@ function Choice({ name, choices, value, update }) {
       onValueChange={(v) => update({ [name]: v === "__all" ? "" : v })}
     >
       <SelectTrigger
+        id={limit ? undefined : "filter-" + name}
         aria-label={label}
         title={label}
         size={limit ? "sm" : "default"}
         className={cn(
           "bg-card [&_[data-slot=select-value]]:block [&_[data-slot=select-value]]:truncate",
-          limit
-            ? "w-20"
-            : "min-w-0 max-w-48 max-sm:flex-[1_1_44%] max-sm:max-w-full",
+          limit ? "w-20" : "min-w-0 w-full",
           !limit && value && "border-ring/60 bg-accent text-accent-foreground",
         )}
       >
@@ -145,7 +149,7 @@ function Choice({ name, choices, value, update }) {
       >
         {!limit && (
           <SelectItem value="__all">
-            {name === "period" ? "Весь период" : label}
+            {name === "period" ? "Весь период" : "Все"}
           </SelectItem>
         )}
         {options.map(([key, title]) => (
@@ -158,58 +162,133 @@ function Choice({ name, choices, value, update }) {
   )
 }
 
-function Filters({ view, filters, params, update }) {
-  const advanced =
-    view === "documents" ? additional.filter((k) => filters[k]) : []
-  const active = advanced.filter((k) => params[k]).length
-  const [expanded, expand] = useState(!!active)
-  useEffect(() => {
-    if (active) expand(true)
-  }, [active])
-  const choice = (k) => (
-    <Choice
-      key={k}
-      name={k}
-      choices={filters[k]}
-      value={params[k]}
-      update={update}
-    />
-  )
+function Filters({ filters, params, update }) {
+  const [open, setOpen] = useState(false)
+  const [draft, setDraft] = useState({})
+  const keys = Object.keys(filters)
+  const active = keys.filter((k) => params[k])
+  const values = (source) =>
+    Object.fromEntries(keys.map((k) => [k, source[k] || ""]))
+  function changeOpen(next) {
+    if (next) setDraft(values(params))
+    setOpen(next)
+  }
+  function submit(e) {
+    e.preventDefault()
+    update(values(draft))
+    setOpen(false)
+  }
   return (
-    <Card className="py-4">
-      <CardContent className="px-4">
-        <Collapsible open={expanded} onOpenChange={expand}>
-          <div className="flex flex-wrap gap-2">
-            <SearchBox q={params.q || ""} update={update} />
-            {Object.keys(filters)
-              .filter((k) => !advanced.includes(k))
-              .map(choice)}
-            {!!advanced.length && (
-              <CollapsibleTrigger asChild>
-                <Button
-                  variant="outline"
-                  className="data-[state=open]:bg-accent"
-                >
-                  <SlidersHorizontal />
-                  Ещё{active > 0 && <Badge variant="secondary">{active}</Badge>}
-                </Button>
-              </CollapsibleTrigger>
-            )}
-            <Button variant="ghost" asChild>
-              <Link href={url(view)}>
-                <RotateCcw />
-                Сбросить
-              </Link>
+    <div className="space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <SearchBox q={params.q || ""} update={update} />
+        <Sheet open={open} onOpenChange={changeOpen}>
+          <SheetTrigger asChild>
+            <Button variant="outline" aria-label="Фильтр" className="bg-card">
+              <SlidersHorizontal />
+              Фильтр
+              {active.length > 0 && <Badge>{active.length}</Badge>}
             </Button>
-          </div>
-          <CollapsibleContent>
-            <div className="mt-3 flex flex-wrap gap-2 border-t pt-3">
-              {advanced.map(choice)}
-            </div>
-          </CollapsibleContent>
-        </Collapsible>
-      </CardContent>
-    </Card>
+          </SheetTrigger>
+          <SheetContent
+            side="right"
+            className="w-full gap-0 bg-card sm:max-w-[400px]"
+          >
+            <SheetHeader className="border-b px-6 py-5">
+              <SheetTitle className="flex items-center gap-2 text-lg">
+                <SlidersHorizontal className="size-5" />
+                Фильтр
+              </SheetTitle>
+              <SheetDescription className="sr-only">
+                Выберите условия и нажмите «Применить», чтобы обновить таблицу.
+              </SheetDescription>
+            </SheetHeader>
+            <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
+              <div className="min-h-0 flex-1 divide-y overflow-y-auto overscroll-contain px-6">
+                {filterGroups.map(([group, names]) => {
+                  const fields = names.filter((name) => filters[name])
+                  if (!fields.length) return null
+                  return (
+                    <div key={group} className="space-y-4 py-5">
+                      <h3 className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+                        {group}
+                      </h3>
+                      {fields.map((name) => (
+                        <div key={name} className="grid gap-1.5">
+                          <label
+                            htmlFor={"filter-" + name}
+                            className="text-sm font-medium"
+                          >
+                            {name === "period"
+                              ? "Границы исследования"
+                              : labels[name]}
+                          </label>
+                          <Choice
+                            name={name}
+                            choices={filters[name]}
+                            value={draft[name]}
+                            update={(changes) =>
+                              setDraft((old) => ({ ...old, ...changes }))
+                            }
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  )
+                })}
+              </div>
+              <SheetFooter className="flex-row border-t px-6 py-4">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="flex-1"
+                  onClick={() => setDraft({})}
+                >
+                  <RotateCcw />
+                  Сбросить
+                </Button>
+                <Button type="submit" className="flex-1">
+                  Применить
+                </Button>
+              </SheetFooter>
+            </form>
+          </SheetContent>
+        </Sheet>
+      </div>
+      {active.length > 0 && (
+        <div className="flex flex-wrap gap-2" aria-label="Выбранные фильтры">
+          {active.map((k) => {
+            const title = Array.isArray(filters[k])
+              ? params[k]
+              : filters[k][params[k]]
+            return (
+              <Button
+                key={k}
+                className="max-w-full"
+                variant="secondary"
+                size="xs"
+                aria-label={"Убрать фильтр «" + labels[k] + "»"}
+                onClick={() => update({ [k]: null })}
+              >
+                <span className="truncate">
+                  {labels[k]} · {title}
+                </span>
+                <X />
+              </Button>
+            )
+          })}
+          {active.length > 1 && (
+            <Button
+              variant="ghost"
+              size="xs"
+              onClick={() => update(values({}))}
+            >
+              Сбросить все
+            </Button>
+          )}
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -339,7 +418,7 @@ export function Catalog({ view, data, params, update, loading }) {
           когда участие подтверждено источником. Оно могло начаться раньше.
         </p>
       )}
-      <Filters {...{ view, filters, params, update }} />
+      <Filters {...{ filters, params, update }} />
       <Card className="min-w-0 gap-0 overflow-hidden py-0">
         <div className="flex items-center justify-between gap-2 px-3 py-3 text-xs text-muted-foreground sm:px-5 sm:text-sm">
           <span aria-live="polite">
