@@ -2,7 +2,7 @@
 import sqlite3
 import unittest
 
-from annual import as_date, build, report, validate
+from annual import DOC_HEADER, GROUP_HEADER, as_date, build, report, validate
 
 
 def document(code, when):
@@ -19,11 +19,11 @@ class AnnualTest(unittest.TestCase):
     def setUp(self):
         self.db = sqlite3.connect(":memory:")
         self.addCleanup(self.db.close)
-        header = ["Дата", "", "", "", "", "Код группы", "Код документа", "", "", ""]
+        header = DOC_HEADER.copy()
         self.tabs = [
-            [["Код группы", "Название"], ["A", "Группа A"], ["B", "Группа B"]],
+            [GROUP_HEADER.copy(), ["A", "Группа A", ""], ["B", "Группа B", ""]],
             [header, document("D1", "2020-02"), document("D2", "2026-03-04")],
-            [header, document("D3", "2020"), document("D4", "2019")],
+            [header, document("D3", "2020"), document("D4", "2019-05")],
         ]
         self.items = [
             project("P1", 2019, "count", "D1", "D2"),
@@ -31,6 +31,7 @@ class AnnualTest(unittest.TestCase):
             project("P3", 2016, "earlier", "D2"),
             project("P4", None, "review", "D3"),
         ]
+        self.items[0]["inStudy"] = False
         self.registry = dict(initiatives=self.items, context={"D4": "Вводная справка"})
 
     def test_many_to_many_and_different_texts_in_one_file(self):
@@ -70,6 +71,65 @@ class AnnualTest(unittest.TestCase):
             self.items[0].update(status=status, year=year)
             with self.subTest(year=year), self.assertRaises(ValueError):
                 validate(self.tabs, self.registry)
+
+    def test_period_and_import(self):
+        build(self.db, self.tabs, self.registry)
+        study = report(self.db)["study"]
+        self.assertEqual(study["documents"], ["D4"])
+        self.assertEqual(study["starts"], ["P1"])
+        for bad in ["false", None, 1]:
+            self.items[0]["inStudy"] = bad
+            with self.assertRaisesRegex(ValueError, "inStudy"):
+                validate(self.tabs, self.registry)
+        self.items[0]["inStudy"] = False
+        header = self.tabs[1][0]
+        header[1], header[2] = header[2], header[1]
+        with self.assertRaisesRegex(ValueError, "заголовки"):
+            validate(self.tabs, self.registry)
+
+    def test_connection_lifetime(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from db import open_database
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp)/"test.sqlite"
+            with open_database(path) as conn:
+                build(conn, self.tabs, self.registry)
+            with open_database(path, read_only=True) as conn:
+                self.assertEqual(len(report(conn)["documents"]), 4)
+                with self.assertRaises(sqlite3.OperationalError):
+                    conn.execute("DELETE FROM evidence")
+            with self.assertRaises(sqlite3.ProgrammingError):
+                conn.execute("SELECT 1")
+
+    def test_participation_is_not_a_launch(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from annual import write_participation
+        self.items[1]["participation"] = {"Вьетнам": {
+            "date": "2023", "role": "Участник", "source": "D1"}}
+        build(self.db, self.tabs, self.registry)
+        result = report(self.db)
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp)/"participation.csv"
+            write_participation(result, path)
+            rows = path.read_text("utf-8-sig").splitlines()
+            self.assertEqual(len(rows), 3)
+            self.assertIn("2020;Вьетнам;2023", rows[1])
+            self.assertIn("Требует проверки", rows[2])
+        self.items[1]["participation"]["Вьетнам"]["source"] = "D2"
+        with self.assertRaises(ValueError):
+            validate(self.tabs, self.registry)
+
+    def test_evidence_rollback(self):
+        build(self.db, self.tabs, self.registry)
+        original = self.db.execute("SELECT * FROM evidence ORDER BY 1,2").fetchall()
+        self.db.execute("""CREATE TRIGGER reject_link BEFORE INSERT ON evidence
+                        BEGIN SELECT RAISE(FAIL, 'test'); END;""")
+        self.items[0]["documents"].append("D3")
+        with self.assertRaises(sqlite3.IntegrityError):
+            build(self.db, self.tabs, self.registry)
+        self.assertEqual(self.db.execute("SELECT * FROM evidence ORDER BY 1,2").fetchall(), original)
 
     def test_dates(self):
         self.assertEqual(as_date(43466), ("2019-01-01", 2019))
