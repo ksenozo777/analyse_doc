@@ -42,3 +42,27 @@ test('CSV preserves delimiters, line breaks, escaping and formula protection',()
 })
 
 
+
+test('Empty annual years remain selectable',()=>{
+ for(const view of ['documents','initiatives'])
+  assert.equal(query({...data,annual:[{year:2024}]},{view,year:'2024'}).total,0)
+})
+test('Evidence validation and preferred CSV link',()=>{
+ const copy=structuredClone(data)
+ const p={view:'participation',status:'confirmed'}
+ const doc=copy.documents[1]
+ doc.url='https://example.org/main'
+ for(const alt of ['', 'https://example.org/alt']){
+  doc.alt=alt
+  assert.ok(query(copy,{...p,format:'csv'}).includes(alt||doc.url))
+ }
+ const e=copy.initiatives[0].participation['Вьетнам']
+ for(const date of ['2025-02-29',{},'2025-13']){
+  e.date=date
+  assert.equal(query(copy,p).total,0)
+ }
+ e.date='2024-02-29'
+ assert.equal(query(copy,p).total,1)
+ e.role='  '
+ assert.equal(query(copy,p).total,0)
+})

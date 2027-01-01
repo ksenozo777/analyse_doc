@@ -4,6 +4,8 @@ from datetime import date, timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
 import argparse
+from tempfile import TemporaryDirectory
+from shutil import copyfile
 import csv
 import json
 import re
@@ -86,6 +88,8 @@ def validate(tabs, registry):
         key, status, year = item["id"], item["status"], item["year"]
         if not key or key in records or not item["name"] or not item["note"]:
             raise ValueError(f"Повтор или неполная запись {key}")
+        if item.get("scope") not in ("Вьетнам", "Сингапур", "АСЕАН", "Другие форматы"):
+            raise ValueError(f"Недопустимый scope: {key}")
         if year is not None and type(year) is not int:
             raise ValueError(f"Год запуска должен быть целым числом: {key}")
         if not ((status=="count" and year in YEARS) or
@@ -99,10 +103,20 @@ def validate(tabs, registry):
         ids = item["documents"]
         if len(set(ids)) != len(ids) or set(ids)-docs.keys() or item["source"] not in ids:
             raise ValueError(f"Проверьте ссылки на документы: {key}")
-        for country, evidence in item.get("participation", {}).items():
-            if (country not in ("Вьетнам", "Сингапур") or evidence.get("source") not in ids
-                    or not evidence.get("date") or not evidence.get("role")):
-                raise ValueError(f"Проверьте участие страны: {key}, {country}")
+        participation = item.get("participation", {})
+        if not isinstance(participation, dict):
+            raise ValueError(f"Проверьте участие стран: {key}")
+        for country, evidence in participation.items():
+            error = f"Проверьте участие страны: {key}, {country}"
+            if (country not in ("Вьетнам", "Сингапур") or not isinstance(evidence, dict)
+                    or evidence.get("source") not in ids or not isinstance(evidence.get("role"), str)
+                    or not evidence["role"].strip() or not isinstance(evidence.get("date"), str)
+                    or evidence["date"] != evidence["date"].strip()):
+                raise ValueError(error)
+            try:
+                as_date(evidence["date"])  # YYYY, YYYY-MM or YYYY-MM-DD
+            except ValueError as exc:
+                raise ValueError(error) from exc
         records[key] = item
         for uid in ids:
             links[uid].append(key)
@@ -166,6 +180,44 @@ def write_participation(result, path):
                                  code, doc.get("alt") or doc.get("url", ""), item.get("reference", "")])
 
 
+def stage_report(folder, tabs, registry):
+    with open_database(folder/DATABASE.name) as db:
+        build(db,tabs,registry)
+        result=report(db)
+    (folder/"report.json").write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding="utf8")
+    with (folder/"annual.csv").open("w", encoding="utf-8-sig", newline="") as out:
+        writer = csv.writer(out, delimiter=";")
+        writer.writerow(["Период", "Год", "Документы", "Запуски инициатив"])
+        for label, scope in [("2019–2026", result), ("06.2019–10.2026", result["study"])]:
+            if scope:
+                writer.writerows((label, x["year"], x["documents"], x["starts"]) for x in scope["annual"])
+    write_participation(result, folder/"participation.csv")
+    return result
+
+
+def publish(folder, tabs, registry):
+    with TemporaryDirectory(dir=folder) as temp:
+        stage = Path(temp)
+        result = stage_report(stage, tabs, registry)
+        replaced = []
+        try:
+            for name in (DATABASE.name, "annual.csv", "participation.csv", "report.json"):
+                target = folder/name
+                backup = stage/(name + ".bak")
+                if target.exists():
+                    copyfile(target, backup)
+                (stage/name).replace(target)
+                replaced.append((target, backup))
+        except OSError:
+            for target, backup in reversed(replaced):
+                if backup.exists():
+                    backup.replace(target)
+                else:
+                    target.unlink()
+            raise
+        return result
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("command",choices=["check","build","report"])
@@ -187,17 +239,7 @@ def main():
         print(len(docs),len(records),Counter(d["access"] for d in docs.values()))
         return
     DATA.mkdir(parents=True,exist_ok=True)
-    with open_database(DATABASE) as db:
-        build(db,tabs,registry)
-        result=report(db)
-    (DATA/"report.json").write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding="utf8")
-    with (DATA/"annual.csv").open("w", encoding="utf-8-sig", newline="") as out:
-        writer = csv.writer(out, delimiter=";")
-        writer.writerow(["Период", "Год", "Документы", "Запуски инициатив"])
-        for label, scope in [("2019–2026", result), ("06.2019–10.2026", result["study"])]:
-            if scope:
-                writer.writerows((label, x["year"], x["documents"], x["starts"]) for x in scope["annual"])
-    write_participation(result, DATA/"participation.csv")
+    result = publish(DATA, tabs, registry)
     print(result["annual"], result["status"],result["context"])
 
 

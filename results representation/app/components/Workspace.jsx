@@ -16,7 +16,7 @@ import {
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
-import { titles, url, csvUrl } from "../lib/catalog.mjs"
+import { listContext, titles, url, csvUrl } from "../lib/catalog.mjs"
 import { Overview } from "./Overview"
 import { Catalog } from "./Catalog"
 import { Entry } from "./Entry"
@@ -24,6 +24,7 @@ import { Method } from "./Method"
 import { Loading } from "./Loading"
 
 function Topbar({ view, id, params }) {
+  const { origin, filters } = listContext(view, params)
   const { isMobile } = useSidebar()
   return (
     <header className="flex h-16 shrink-0 items-center gap-3 border-b bg-card px-4 sm:px-7">
@@ -45,8 +46,8 @@ function Topbar({ view, id, params }) {
           <BreadcrumbItem>
             {id ? (
               <BreadcrumbLink asChild>
-                <Link href={url(view, params.from ? {} : params)}>
-                  {titles[view]}
+                <Link href={url(origin, filters)}>
+                  {titles[origin]}
                 </Link>
               </BreadcrumbLink>
             ) : (

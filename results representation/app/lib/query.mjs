@@ -10,22 +10,31 @@ export class QueryError extends Error{
  constructor(message,status=400){super(message);this.status=status}
 }
 
+function validEvidence(e,initiative){
+ if(!initiative.documents.includes(e?.source)||typeof e.role!=='string'||!e.role.trim())return false
+ if(typeof e.date!=='string'||!/^\d{4}(-\d{2}(-\d{2})?)?$/.test(e.date))return false
+ const [year,month=1,day=1]=e.date.split('-').map(Number)
+ const dt=new Date(Date.UTC(year,month-1,day))
+ return year>=2019&&year<=2026&&dt.getUTCMonth()===month-1&&dt.getUTCDate()===day
+}
+
 function participation(data){
  return data.initiatives.filter(i=>i.status==='count'&&!data.study.starts.includes(i.id)&&
   ['АСЕАН','Другие форматы'].includes(i.scope)).flatMap(i=>
    ['Вьетнам','Сингапур'].map(country=>{
-    const evidence=i.participation?.[country]
+    const entry=i.participation?.[country]
+    const evidence=validEvidence(entry,i)?entry:null
     return {id:i.id,name:i.name,scope:i.scope,country,year:i.year,date:evidence?.date||'',
      role:evidence?.role||'Требует проверки',source:evidence?.source||'',status:evidence?'confirmed':'pending'}
    }))
 }
 
-function options(view,items){
+function options(view,items,annual=[]){
  const values=k=>unique(items.map(x=>x[k]))
  if(view==='participation')return {
   country:values('country'),status:{confirmed:'Есть источник',pending:'Требует проверки'},scope:values('scope')
  }
- const common={year:values('year').reverse(),period:{study:'Период диплома'}}
+ const common={year:unique([...values('year'),...annual.map(x=>x.year)]).reverse(),period:{study:'Период диплома'}}
  if(view==='initiatives')return {...common,scope:values('scope'),status:statuses}
  return {...common,publisher:unique(items.flatMap(agencies)),field:values('field'),
   sheet:values('sheet'),access:values('access'),status:{context:'Только контекст',limited:'Ограниченный доступ',missing:'Проверить оригинал',linked:'С инициативами'},
@@ -61,7 +70,7 @@ function exportRows(view,rows,data){
   ...rows.map(r=>[r.id,r.date,r.title,r.publisher,r.field,r.links,r.initiatives.join(', '),r.kind,r.access,r.url,r.note,r.context,r.summary])])
  if(view==='initiatives')return serializeCsv([[...head,'Коды документов','Обоснование','Событие','Основной документ','Дополнительный источник'],
   ...rows.map(r=>[r.id,r.year,r.name,r.scope,statuses[r.status],r.links,r.documents.join(', '),r.note,r.event,docs.get(r.source)?.url,r.reference])])
- return serializeCsv([[...head,'Год запуска','Ссылка'],...rows.map(r=>[r.id,r.name,r.country,r.date,r.role,r.source,r.year,docs.get(r.source)?.url])])
+ return serializeCsv([[...head,'Год запуска','Ссылка'],...rows.map(r=>[r.id,r.name,r.country,r.date,r.role,r.source,r.year,docs.get(r.source)?.alt||docs.get(r.source)?.url])])
 }
 
 export function query(data,p){
@@ -88,7 +97,7 @@ export function query(data,p){
   const index=new Map(data[related].map(r=>[r.id,r]))
   return {record,related:record[related].map(k=>index.get(k))}
  }
- const filters=options(view,items)
+ const filters=options(view,items,data.annual)
  for(const k of Object.keys(p)){
   if(['view','format','sort','dir','page','size','q'].includes(k))continue
   if(!Object.hasOwn(filters,k))throw new QueryError('Неизвестный фильтр: '+k)

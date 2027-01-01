@@ -17,3 +17,8 @@ export function csvUrl(view,params){
  query.delete('id')
  return '/api/results?'+query
 }
+
+export function listContext(view,{from,...filters}){
+ const origin=['documents','initiatives','participation'].includes(from)?from:view
+ return {origin,filters,relatedParams:{...filters,from:origin}}
+}

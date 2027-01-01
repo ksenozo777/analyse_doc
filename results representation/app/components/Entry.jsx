@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { Separator } from "@/components/ui/separator"
-import { statuses, url, titles } from "../lib/catalog.mjs"
+import { listContext, statuses, url, titles } from "../lib/catalog.mjs"
 
 function Source({ href, children }) {
   return href ? (
@@ -30,8 +30,7 @@ function Source({ href, children }) {
 export function Entry({ view, params, data: { record: r, related } }) {
   const doc = view === "documents"
   const other = doc ? "initiatives" : "documents"
-  const { from, ...filters } = params
-  const origin = from === "participation" ? from : view
+  const { origin, filters, relatedParams } = listContext(view, params)
   const meta = doc
     ? [
         ["Дата документа", r.date],
@@ -53,7 +52,7 @@ export function Entry({ view, params, data: { record: r, related } }) {
         ["Событие", r.event],
         [
           "Основной документ",
-          <Link className="record-link" href={url("documents", {}, r.source)}>
+          <Link className="record-link" href={url("documents", relatedParams, r.source)}>
             {r.source}
           </Link>,
         ],
@@ -108,7 +107,7 @@ export function Entry({ view, params, data: { record: r, related } }) {
                   {x.role}{" "}
                   <Link
                     className="record-link"
-                    href={url("documents", {}, x.source)}
+                    href={url("documents", relatedParams, x.source)}
                   >
                     {x.source}
                   </Link>
@@ -161,7 +160,7 @@ export function Entry({ view, params, data: { record: r, related } }) {
                     <TableCell>
                       <Link
                         className="record-code record-link"
-                        href={url(other, {}, x.id)}
+                        href={url(other, relatedParams, x.id)}
                       >
                         {x.id}
                       </Link>
@@ -170,7 +169,7 @@ export function Entry({ view, params, data: { record: r, related } }) {
                       {x.date || x.year || statuses[x.status]}
                     </TableCell>
                     <TableCell className="min-w-44 whitespace-normal">
-                      <Link className="record-link" href={url(other, {}, x.id)}>
+                      <Link className="record-link" href={url(other, relatedParams, x.id)}>
                         {x.title || x.name}
                       </Link>
                     </TableCell>

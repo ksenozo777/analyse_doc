@@ -46,11 +46,20 @@ def extract(raw):
     return "HTML", [soup.get_text(" ",strip=True)]
 
 
+def warp_notice(text):
+    return bool(re.search(r"WARP[）)]でのクッキーの使用", text[:500], re.I))
+
+
 def fetch(url, retry=False):
     key = sha256(url.encode()).hexdigest()
     info = CACHE/(key+".json")
     if info.exists():
         prev = json.loads(info.read_text("utf8"))
+        if prev["status"] == "text" and prev.get("format") != "PDF":
+            cached = info.with_suffix(".txt")
+            if not cached.exists() or warp_notice(cached.read_text("utf8")):
+                prev["status"] = "check"
+                info.write_text(json.dumps(prev), encoding="utf8")
         if prev["status"]=="text" or not retry:
             return prev
     result = dict(url=url,key=key,status="failed")
@@ -66,7 +75,7 @@ def fetch(url, retry=False):
         fmt, pages = extract(raw)
         pages = [" ".join(x.split()) for x in pages]
         size = sum(map(len,pages))
-        missing = size<100 or re.search("page not found|404 not found|お探しのページは|アクセスが集中|access denied|ページが見つかりません",pages[0][:400],re.I)
+        missing = size<100 or (fmt == "HTML" and warp_notice(pages[0])) or re.search("page not found|404 not found|お探しのページは|アクセスが集中|access denied|ページが見つかりません",pages[0][:400],re.I)
         result.update(status="check" if missing else "text",format=fmt,chars=size,
                       pages=len(pages),sha256=sha256(raw).hexdigest())
         (CACHE/(key+".txt")).write_text("\f".join(pages),encoding="utf8")

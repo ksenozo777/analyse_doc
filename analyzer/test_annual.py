@@ -117,9 +117,65 @@ class AnnualTest(unittest.TestCase):
             self.assertEqual(len(rows), 3)
             self.assertIn("2020;Вьетнам;2023", rows[1])
             self.assertIn("Требует проверки", rows[2])
+            self.assertIn("https://example.org/shared.pdf", rows[1])
+            next(d for d in result["documents"] if d["id"] == "D1")["alt"] = "https://example.org/alt"
+            write_participation(result, path)
+            self.assertIn("https://example.org/alt", path.read_text("utf-8-sig").splitlines()[1])
         self.items[1]["participation"]["Вьетнам"]["source"] = "D2"
         with self.assertRaises(ValueError):
             validate(self.tabs, self.registry)
+
+    def test_publication(self):
+        from annual import publish
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            def snapshot():
+                return {p.name: p.read_bytes() for p in folder.iterdir()}
+            publish(folder, self.tabs, self.registry)
+            before = snapshot()
+            self.assertEqual(len(before), 4)
+            self.items[1]["name"] = "Changed"
+            self.items[1].pop("scope")
+            for scope in (None, "АСЕАН "):
+                if scope:
+                    self.items[1]["scope"] = scope
+                with self.assertRaisesRegex(ValueError, "P2"):
+                    publish(folder, self.tabs, self.registry)
+                self.assertEqual(snapshot(), before)
+            self.items[1]["scope"] = "АСЕАН"
+            with patch("annual.write_participation", side_effect=OSError), self.assertRaises(OSError):
+                publish(folder, self.tabs, self.registry)
+            self.assertEqual(snapshot(), before)
+
+    def test_invalid_participation(self):
+        for bad in [dict(date="2025-02-29"), dict(date={}), dict(role="  "), dict(role=1)]:
+            evidence = dict(date="2024-02-29", role="Участник", source="D1")
+            evidence.update(bad)
+            self.items[1]["participation"] = {"Вьетнам": evidence}
+            with self.assertRaisesRegex(ValueError, "P2"):
+                validate(self.tabs, self.registry)
+
+    def test_warp(self):
+        import sources
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        url = "https://warp.ndl.go.jp/info:ndljp/pid/1"
+        with TemporaryDirectory() as tmp, patch.object(sources, "CACHE", Path(tmp)), patch.object(sources, "build_opener") as opener:
+            response = opener.return_value.open.return_value.__enter__.return_value
+            response.geturl.return_value = url
+            response.read.return_value = ("（WARP）でのクッキーの使用" + " Cookie"*30).encode()
+            result = sources.fetch(url)
+            self.assertEqual(result["status"], "check")
+            info = Path(tmp)/(result["key"]+".json")
+            info.write_text('{"status":"text"}', encoding="utf8")
+            self.assertEqual(sources.fetch(url)["status"], "check")
+            info.write_text('{"status":"text"}', encoding="utf8")
+            response.read.return_value = ("WARP " + "国際協力に関する会合"*30).encode()
+            self.assertEqual(sources.fetch(url, retry=True)["status"], "text")
 
     def test_evidence_rollback(self):
         build(self.db, self.tabs, self.registry)
