@@ -53,7 +53,7 @@ import {
 } from "@/components/ui/empty"
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
-import { columns, statuses, url, launchLabel } from "../lib/catalog.mjs"
+import { columns, statuses, url, launchLabel, linkLabels } from "../lib/catalog.mjs"
 
 const labels = {
   location: "Упомянутые страны",
@@ -311,8 +311,11 @@ function cell(view, r, k, params) {
           <Link className="record-link" href={href}>
             {r[k]}
           </Link>
-          {r.themeOnly && <p className="text-xs text-muted-foreground">Тематическая связь</p>}
-          {r.eventDate && <p className="text-xs text-muted-foreground">{r.event} · {r.eventDate}</p>}
+          {r.kindLabel && (r.decision || r.kindLabel !== linkLabels.direct) && (
+            <p className="text-xs font-medium text-muted-foreground">{r.kindLabel}</p>
+          )}
+          {r.decision && <p className="max-w-prose text-xs leading-relaxed text-muted-foreground">{r.decision}</p>}
+          {r.eventDate && r.status !== "supplement" && <p className="text-xs text-muted-foreground">{r.event} · {r.eventDate}</p>}
         </div>
       )
     case "source":
@@ -333,6 +336,7 @@ function cell(view, r, k, params) {
         </Badge>
       )
     case "links":
+      if (r.decision && !r.codes?.length) return <span className="text-muted-foreground">Не подтверждено</span>
       return (
         <Button size="xs" variant="secondary" asChild>
           <Link
@@ -419,13 +423,14 @@ export function Catalog({ view, data, params, update, loading }) {
       {view === "initiatives" && (
         <p className="text-sm text-muted-foreground">
           Год запуска относится к инициативе. Даты её документов указаны в карточке.
-          В годовые итоги входят только подтверждённые запуски выбранного периода.
+          Смежные инициативы помечены «Вне подсчёта запусков». Дата события у них может отличаться от года запуска.
         </p>
       )}
       {view === "documents" && (
         <p className="text-sm text-muted-foreground">
-          Откройте документ, чтобы увидеть его инициативы. Тематическая связь означает
-          общую повестку без прямого подтверждения участия в проекте.
+          {params.status === "audit"
+            ? "Повторная сверка документов. В каждой строке указаны основание решения и ограничения источника."
+            : "Откройте документ для проверки каждой связи. Смежные инициативы и тематические совпадения не увеличивают число запусков."}
         </p>
       )}
       {view === "participation" && (

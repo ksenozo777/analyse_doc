@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { Separator } from "@/components/ui/separator"
-import { listContext, statuses, url, titles, launchLabel } from "../lib/catalog.mjs"
+import { listContext, statuses, url, titles, launchLabel, linkType, linkLabels } from "../lib/catalog.mjs"
 
 function Source({ href, children }) {
   return href ? (
@@ -44,13 +44,13 @@ export function Entry({ view, params, data: { record: r, related } }) {
       ]
     : [
         [
-          "Год запуска",
-          launchLabel(r),
+          r.status === "supplement" && !r.year ? "Дата события" : "Год запуска",
+          r.status === "supplement" && !r.year ? r.eventDate : launchLabel(r),
         ],
         ["Статус", statuses[r.status]],
         ["Формат", r.scope],
         ["Событие", r.event],
-        ["Дата события", r.eventDate],
+        ["Дата события", r.status === "supplement" && !r.year ? null : r.eventDate],
         [
           "Основной документ",
           <Link className="record-link" href={url("documents", relatedParams, r.source)}>
@@ -75,12 +75,18 @@ export function Entry({ view, params, data: { record: r, related } }) {
         <Card className="gap-4">
           <CardHeader>
             <CardTitle>
-              {doc ? "Краткое описание" : "Основание датировки"}
+              {doc ? "Краткое описание" : r.status === "supplement" ? "Почему отдельно от запусков" : "Основание датировки"}
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4 leading-relaxed text-muted-foreground">
             <p>{doc ? r.summary : r.note}</p>
-            {doc && r.note && <p>{r.note}</p>}
+            {doc && r.note && (r.audit ? (
+              <Alert>
+                <Info />
+                <AlertTitle>{linkLabels[linkType(r)]}</AlertTitle>
+                <AlertDescription>{r.note}</AlertDescription>
+              </Alert>
+            ) : <p>{r.note}</p>)}
             {r.context && (
               <Alert>
                 <Info />
@@ -95,7 +101,7 @@ export function Entry({ view, params, data: { record: r, related } }) {
                 {doc ? "Оригинал" : "Документ " + r.source}
               </Source>
               <Source href={r.alt || r.reference}>
-                {doc ? "Другой источник" : "Источник датировки"}
+                {doc ? "Другой источник" : "Дополнительный источник"}
               </Source>
             </div>
             {Object.entries(r.participation || {}).map(([country, x]) => (
@@ -173,6 +179,17 @@ export function Entry({ view, params, data: { record: r, related } }) {
                       <Link className="record-link" href={url(other, relatedParams, x.id)}>
                         {x.title || x.name}
                       </Link>
+                      {r.basisLinks?.[x.id] && (
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          Нормативная основа · подтверждение{" "}
+                          <Link className="record-link" href={url("documents", relatedParams, r.basisLinks[x.id])}>
+                            {r.basisLinks[x.id]}
+                          </Link>
+                        </p>
+                      )}
+                      {(doc ? x : r).status === "supplement" && (
+                        <p className="mt-1 text-xs text-muted-foreground">Смежная инициатива · вне подсчёта запусков</p>
+                      )}
                       {r.contextLinks?.[x.id] && (
                         <div className="mt-2 space-y-1">
                           <Badge variant="outline">Тематическая связь</Badge>

@@ -81,3 +81,16 @@ test('Direct and thematic links are distinct by document and by initiative',()=>
  copy.initiatives[0].contextLinks={D1:'Тема'}
  assert.equal(query(copy,{view:'participation',status:'confirmed'}).total,0)
 })
+
+test('Audit shows confirmed codes only and distinguishes normative and adjacent links',()=>{
+ const d=structuredClone(data)
+ Object.assign(d.documents[0],{audit:[],contextLinks:{V01:'Тема'},note:'Без подтверждения'})
+ Object.assign(d.documents[1],{audit:['A08'],basisLinks:{A08:'D3'},note:'Основа'})
+ Object.assign(d.documents[2],{audit:['V01'],supplements:['V01'],note:'Программа'})
+ const view='documents'
+ const audit=query(d,{view,status:'audit',dir:'asc'})
+ assert.deepEqual(audit.rows.map(r=>r.codes),[[],['A08'],['V01']])
+ for(const status of ['basis','supplement','thematic'])assert.equal(query(d,{view,status}).total,1)
+ assert.equal(query(d,{view,status:'direct'}).total,21)
+ assert.match(query(d,{view,status:'basis',format:'csv'}),/A08 — D3/)
+})

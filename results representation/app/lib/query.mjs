@@ -1,20 +1,18 @@
-import {columns,series,statuses} from './catalog.mjs'
+import {columns,series,statuses,linkType,linkLabels} from './catalog.mjs'
 import {serializeCsv} from './csv.mjs'
 
 const collator=new Intl.Collator('ru',{numeric:true,sensitivity:'base'})
 const compare=(a,b)=>collator.compare(String(a),String(b))
 const unique=items=>[...new Set(items.filter(Boolean))].sort(compare)
 const agencies=d=>d.publisher.split(' / ')
-const direct=(doc,id)=>doc.initiatives.some(k=>(!id||id===k)&&!doc.contextLinks?.[k])
-const thematic=(doc,id)=>doc.initiatives.length>0&&!direct(doc,id)
-const reasons=r=>Object.entries(r.contextLinks||{}).map(([id,note])=>id+' — '+note).join(' / ')
+const reasons=(r,key='contextLinks')=>Object.entries(r[key]||{}).map(([id,note])=>id+' — '+note).join(' / ')
 const limited=d=>['Проверить оригинал','Фрагмент в поиске'].includes(d.access)
 export class QueryError extends Error{
  constructor(message,status=400){super(message);this.status=status}
 }
 
 function validEvidence(e,initiative){
- if(!e||initiative.contextLinks?.[e.source]||!initiative.documents.includes(e.source)||typeof e.role!=='string'||!e.role.trim())return false
+ if(!e||initiative.basisLinks?.[e.source]||initiative.contextLinks?.[e.source]||!initiative.documents.includes(e.source)||typeof e.role!=='string'||!e.role.trim())return false
  if(typeof e.date!=='string'||!/^\d{4}(-\d{2}(-\d{2})?)?$/.test(e.date))return false
  const [year,month=1,day=1]=e.date.split('-').map(Number)
  const dt=new Date(Date.UTC(year,month-1,day))
@@ -40,7 +38,7 @@ function options(view,items,annual=[]){
  const common={year:unique([...values('year'),...annual.map(x=>x.year)]).reverse(),period:{study:'Период диплома'}}
  if(view==='initiatives')return {...common,scope:values('scope'),status:statuses}
  return {...common,publisher:unique(items.flatMap(agencies)),field:values('field'),
-  sheet:values('sheet'),access:values('access'),status:{direct:'Есть прямая связь',thematic:'Только тематическая связь',context:'Без привязки',limited:'Ограниченный доступ',missing:'Проверить оригинал',linked:'С инициативами'},
+  sheet:values('sheet'),access:values('access'),status:{...linkLabels,audit:'Повторная сверка',limited:'Ограниченный доступ',missing:'Проверить оригинал',linked:'С инициативами'},
   kind:values('kind'),initiative:unique(items.flatMap(d=>d.initiatives)),
   location:values('location'),group:unique(items.flatMap(d=>d.groups))}
 }
@@ -58,7 +56,8 @@ function select(view,items,p,data){
   if(p.group&&!r.groups.includes(p.group))return false
   if(p.status){
    if(!doc&&r.status!==p.status)return false
-   if(doc&&!({direct:direct(r,p.initiative),thematic:thematic(r,p.initiative),context:!r.initiatives.length,linked:!!r.initiatives.length,limited:limited(r),missing:r.access==='Проверить оригинал'})[p.status])return false
+   if(doc&&linkType(r,p.initiative)!==p.status&&
+     !({audit:Array.isArray(r.audit),linked:!!r.initiatives.length,limited:limited(r),missing:r.access==='Проверить оригинал'})[p.status])return false
   }
   const text=[r.id,r.name,r.title,r.summary,r.publisher,r.note,r.role,r.country,r.source,r.context,
     r.field,r.kind,r.scope,...(r.groups||[]),...(r.initiatives||[]),...(r.documents||[])].join(' ').toLowerCase()
@@ -66,14 +65,15 @@ function select(view,items,p,data){
  })
 }
 
-function exportRows(view,rows,data){
+function exportRows(view,rows,data,selected){
  const docs=new Map(data.documents.map(d=>[d.id,d]))
  const head=Object.values(columns[view])
- if(view==='documents')return serializeCsv([[...head,'Инициативы','Вид','Доступ','Источник','Пояснение','Без привязки','Описание','Прямые связи','Тематические связи и основания','Дополнительная ссылка'],
+ if(view==='documents')return serializeCsv([[...head,'Инициативы','Вид','Доступ','Источник','Пояснение','Без привязки','Описание','Прямые связи','Тематические связи и основания','Дополнительная ссылка','Нормативная основа и подтверждение','Смежные инициативы','Тип связи'],
   ...rows.map(r=>[r.id,r.date,r.title,r.publisher,r.field,r.links,r.initiatives.join(', '),r.kind,r.access,r.url,r.note,r.context,r.summary,
-    r.initiatives.filter(k=>!r.contextLinks?.[k]).join(', '),reasons(r),r.alt])])
- if(view==='initiatives')return serializeCsv([[...head,'Коды документов','Обоснование','Событие','Основной документ','Дополнительный источник','Действовала не позднее','Дата события','Тематические связи и основания'],
-  ...rows.map(r=>[r.id,r.year,r.name,r.scope,statuses[r.status],r.links,r.documents.join(', '),r.note,r.event,docs.get(r.source)?.url,r.reference,r.knownBy,r.eventDate,reasons(r)])])
+    r.initiatives.filter(k=>linkType(r,k)==='direct').join(', '),reasons(r),r.alt,reasons(r,'basisLinks'),
+    r.supplements?.join(', '),linkLabels[linkType(r,selected)]])])
+ if(view==='initiatives')return serializeCsv([[...head,'Коды документов','Обоснование','Событие','Основной документ','Дополнительный источник','Действовала не позднее','Дата события','Тематические связи и основания','Нормативная основа и подтверждение'],
+  ...rows.map(r=>[r.id,r.year,r.name,r.scope,statuses[r.status],r.links,r.documents.join(', '),r.note,r.event,docs.get(r.source)?.url,r.reference,r.knownBy,r.eventDate,reasons(r),reasons(r,'basisLinks')])])
  return serializeCsv([[...head,'Год запуска','Ссылка'],...rows.map(r=>[r.id,r.name,r.country,r.date,r.role,r.source,r.year,docs.get(r.source)?.alt||docs.get(r.source)?.url])])
 }
 
@@ -88,8 +88,9 @@ export function query(data,p){
   const annual=study?data.study.annual:data.annual
   if(csv)return serializeCsv([['Год',...series],...annual.map(x=>[x.year,x.documents,x.starts])])
   return {annual,documents:annual.reduce((s,x)=>s+x.documents,0),starts:annual.reduce((s,x)=>s+x.starts,0),
-   direct:data.documents.filter(d=>direct(d)).length,thematic:data.documents.filter(d=>thematic(d)).length,
-   review:data.status.review||0,context:data.context,earlier:data.status.earlier||0,
+   ...Object.fromEntries(Object.keys(linkLabels).map(k=>[k,data.documents.filter(d=>linkType(d)===k).length])),
+   audit:data.documents.filter(d=>Array.isArray(d.audit)).length,supplements:data.status.supplement||0,
+   review:data.status.review||0,earlier:data.status.earlier||0,
    limited:data.documents.filter(limited).length,excluded:{documents:data.study.documents,starts:data.study.starts}}
  }
  if(!Object.hasOwn(columns,view))throw new QueryError('Раздел не найден',404)
@@ -123,12 +124,13 @@ export function query(data,p){
   if(blank(x)!==blank(y))return blank(x)?1:-1
   return (dir==='asc'?1:-1)*compare(x,y)||compare(a.id,b.id)||compare(a.country,b.country)
  })
- if(csv)return exportRows(view,matches,data)
+ if(csv)return exportRows(view,matches,data,p.initiative)
  const pages=Math.max(1,Math.ceil(matches.length/size)),page=Math.min(pages,requested)
  const rows=matches.slice((page-1)*size,page*size).map(r=>{
   const row=Object.fromEntries(Object.keys(columns[view]).map(k=>[k,r[k]]))
   if(view==='initiatives')return {...row,knownBy:r.knownBy,eventDate:r.eventDate,event:r.event}
-  if(view==='documents')return {...row,themeOnly:thematic(r,p.initiative),codes:r.initiatives}
+  if(view==='documents')return {...row,kindLabel:linkLabels[linkType(r,p.initiative)],codes:p.status==='audit'?r.audit:r.initiatives,
+    decision:p.status==='audit'?r.note:undefined}
   return row
  })
  return {rows,filters,page,size,pages,sort,dir,total:matches.length}

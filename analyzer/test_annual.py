@@ -145,6 +145,29 @@ class AnnualTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "P2"):
             validate(self.tabs, self.registry)
 
+    def test_audit_and_basis(self):
+        self.items[0]["basisLinks"] = {"D2": "D1"}
+        self.registry.update(audit={"D2": ["P1", "P3"]}, notes={"D2": "Проверено"})
+        docs, _ = validate(self.tabs, self.registry)
+        self.assertEqual(docs["D2"]["basisLinks"], {"P1": "D1"})
+        self.registry["audit"]["D2"] = ["P3"]
+        with self.assertRaisesRegex(ValueError, "D2"):
+            validate(self.tabs, self.registry)
+        self.items[0]["basisLinks"] = {"D2": "D2"}
+        with self.assertRaisesRegex(ValueError, "P1"):
+            validate(self.tabs, self.registry)
+
+    def test_supplements_do_not_add_launches(self):
+        self.items[1]["status"] = "supplement"
+        build(self.db, self.tabs, self.registry)
+        snapshot = report(self.db)
+        self.assertEqual(snapshot["annual"][1]["starts"], 0)
+        self.assertEqual(snapshot["study"]["annual"][1]["starts"], 0)
+        self.assertIn("P2", next(d for d in snapshot["documents"] if d["id"] == "D1")["supplements"])
+        self.items[1]["participation"] = {"Вьетнам": dict(date="2024", role="Участник", source="D1")}
+        with self.assertRaisesRegex(ValueError, "P2"):
+            validate(self.tabs, self.registry)
+
     def test_publication(self):
         from annual import publish
         from pathlib import Path

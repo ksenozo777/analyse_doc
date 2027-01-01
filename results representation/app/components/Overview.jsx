@@ -60,6 +60,8 @@ export function Overview({ data, open, params }) {
   const review = [
     ["Есть прямая связь", data.direct, "documents", "direct"],
     ["Только тематическая связь", data.thematic, "documents", "thematic"],
+    ["Нормативная основа", data.basis, "documents", "basis"],
+    ["Документы о смежных инициативах", data.supplement, "documents", "supplement"],
     ...(data.context ? [["Без привязки", data.context, "documents", "context"]] : []),
     ["Инициативы, начатые до 2019 года", data.earlier, "initiatives", "earlier"],
     ["Проекты без подтверждённого года запуска", data.review, "initiatives", "review"],
@@ -192,7 +194,14 @@ export function Overview({ data, open, params }) {
       )}
       <Card className="gap-3 pb-3">
         <CardHeader>
-          <CardTitle>Связи во всей таблице</CardTitle>
+          <CardTitle className="flex flex-wrap items-center justify-between gap-2">
+            Связи во всей таблице
+            {data.audit > 0 && (
+              <Link className="record-link text-sm" href={url("documents", { status: "audit" })}>
+                Повторная сверка · {data.audit}
+              </Link>
+            )}
+          </CardTitle>
           <p className="text-sm leading-relaxed text-muted-foreground">
             Каждый документ учтён один раз по своей дате. Если проект начался раньше
             или год запуска неизвестен, публикации о нём всё равно входят в итог за свой год.

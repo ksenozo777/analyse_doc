@@ -94,9 +94,10 @@ def validate(tabs, registry):
             raise ValueError(f"Год запуска должен быть целым числом: {key}")
         if not ((status=="count" and year in YEARS) or
                 (status=="earlier" and (year is None or 0 < year < YEARS.start)) or
-                (status=="review" and year is None)):
+                (status=="review" and year is None) or
+                (status=="supplement" and (year is None or 0 < year <= YEARS[-1]))):
             raise ValueError(f"Несогласованный статус и год: {key}")
-        if ("inStudy" in item or year in (2019, 2026)) and type(item.get("inStudy")) is not bool:
+        if ("inStudy" in item or (status=="count" and year in (2019, 2026))) and type(item.get("inStudy")) is not bool:
             raise ValueError(f"Укажите inStudy как true или false для {key}")
         if item.get("reference"):
             check_url(item["reference"])
@@ -110,16 +111,24 @@ def validate(tabs, registry):
         if (not isinstance(indirect, dict) or set(indirect)-set(ids) or item["source"] in indirect
                 or any(not isinstance(v, str) or not v.strip() for v in indirect.values())):
             raise ValueError(f"Проверьте тематические связи: {key}")
+        basis = item.get("basisLinks", {})
+        if (not isinstance(basis, dict) or set(basis)-set(ids) or set(basis) & set(indirect)
+                or item["source"] in basis or any(source not in ids or source in indirect
+                or source in basis for source in basis.values())):
+            raise ValueError(f"Проверьте нормативные источники: {key}")
+        if status == "supplement" and (participation or "inStudy" in item or
+                (year is None and not item.get("eventDate"))):
+            raise ValueError(f"Проверьте смежную инициативу: {key}")
         if "knownBy" in item and (status != "earlier" or year is not None
                 or type(item["knownBy"]) is not int or not 0 < item["knownBy"] < YEARS.start):
             raise ValueError(f"Проверьте верхнюю границу года запуска: {key}")
-        if "eventDate" in item and (status != "review" or not item.get("event")
+        if "eventDate" in item and (status not in ("review", "supplement") or not item.get("event")
                 or item["eventDate"] != docs[item["source"]]["date"]):
             raise ValueError(f"Проверьте дату события: {key}")
         for country, evidence in participation.items():
             error = f"Проверьте участие страны: {key}, {country}"
             if (country not in ("Вьетнам", "Сингапур") or not isinstance(evidence, dict)
-                    or evidence.get("source") not in ids or evidence["source"] in indirect
+                    or evidence.get("source") not in ids or evidence["source"] in indirect or evidence["source"] in basis
                     or not isinstance(evidence.get("role"), str)
                     or not evidence["role"].strip() or not isinstance(evidence.get("date"), str)
                     or evidence["date"] != evidence["date"].strip()):
@@ -138,10 +147,23 @@ def validate(tabs, registry):
     conflicts = (context.keys() & links.keys()) | (context.keys()-docs.keys())
     if missing or conflicts or not all(context.values()):
         raise ValueError(f"Нужна сверка. Без решения: {sorted(missing)}. Конфликты: {sorted(conflicts)}")
+    audit = registry.get("audit", {})
+    if not isinstance(audit, dict) or set(audit)-docs.keys():
+        raise ValueError("Проверьте коды повторной сверки")
     for uid, doc in docs.items():
         reasons = {k: records[k]["contextLinks"][uid] for k in links[uid]
                    if uid in records[k].get("contextLinks", {})}
-        doc.update(initiatives=links[uid], context=context.get(uid,""), contextLinks=reasons)
+        basis = {k: records[k]["basisLinks"][uid] for k in links[uid]
+                 if uid in records[k].get("basisLinks", {})}
+        names = [k for k in links[uid] if records[k]["status"] == "supplement"]
+        doc.update(initiatives=links[uid], context=context.get(uid,""), contextLinks=reasons,
+                   basisLinks=basis, supplements=names)
+        if uid in audit:
+            targets = audit[uid]
+            if (not isinstance(targets, list) or not doc["note"].strip() or
+                    set(targets) != set(links[uid])-reasons.keys()):
+                raise ValueError(f"Решение сверки расходится со связями: {uid}")
+            doc["audit"] = targets
     return docs, records
 
 

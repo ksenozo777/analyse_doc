@@ -1,7 +1,18 @@
 export const titles={overview:'Обзор',documents:'Документы',initiatives:'Инициативы',participation:'Участие стран',method:'Методика'}
-export const statuses={count:'Запуск в 2019–2026',earlier:'Действовала до 2019',review:'Запуск не датирован'}
+export const statuses={count:'Запуск в 2019–2026',earlier:'Действовала до 2019',review:'Запуск не датирован',supplement:'Вне подсчёта запусков'}
+export const linkLabels={
+ direct:'Прямая связь',basis:'Нормативная основа',supplement:'Смежная инициатива',
+ thematic:'Тематическая связь',context:'Без привязки'
+}
+export function linkType(doc,id){
+ const ids=id?doc.initiatives.filter(k=>k===id):doc.initiatives
+ const kinds=ids.map(k=>doc.contextLinks?.[k]?'thematic':doc.basisLinks?.[k]?'basis':
+  doc.supplements?.includes(k)?'supplement':'direct')
+ return Object.keys(linkLabels).find(k=>kinds.includes(k))||'context'
+}
 export function launchLabel(item){
  if(item.year)return String(item.year)
+ if(item.status==='supplement'&&item.eventDate)return 'Событие '+item.eventDate
  if(item.knownBy)return 'Не позднее '+item.knownBy
  return item.status==='earlier'?'До 2019':'Не установлен'
 }
