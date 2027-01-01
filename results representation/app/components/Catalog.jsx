@@ -53,7 +53,7 @@ import {
 } from "@/components/ui/empty"
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
-import { columns, statuses, url } from "../lib/catalog.mjs"
+import { columns, statuses, url, launchLabel } from "../lib/catalog.mjs"
 
 const labels = {
   location: "Упомянутые страны",
@@ -307,9 +307,13 @@ function cell(view, r, k, params) {
     case "name":
     case "title":
       return (
-        <Link className="record-link" href={href}>
-          {r[k]}
-        </Link>
+        <div className="space-y-1">
+          <Link className="record-link" href={href}>
+            {r[k]}
+          </Link>
+          {r.themeOnly && <p className="text-xs text-muted-foreground">Тематическая связь</p>}
+          {r.eventDate && <p className="text-xs text-muted-foreground">{r.event} · {r.eventDate}</p>}
+        </div>
       )
     case "source":
       return r.source ? (
@@ -338,7 +342,7 @@ function cell(view, r, k, params) {
                 : href
             }
           >
-            {r.links}
+            {r.codes?.length && r.codes.length <= 3 ? r.codes.join(" · ") : r.links}
           </Link>
         </Button>
       )
@@ -349,7 +353,7 @@ function cell(view, r, k, params) {
         <Badge variant="outline">Требует проверки</Badge>
       )
     case "year":
-      return r.year || (r.status === "earlier" ? "До 2019" : "—")
+      return launchLabel(r)
     default:
       return r[k] || "—"
   }
@@ -412,6 +416,18 @@ export function Catalog({ view, data, params, update, loading }) {
   const start = (page - 1) * size
   return (
     <>
+      {view === "initiatives" && (
+        <p className="text-sm text-muted-foreground">
+          Год запуска относится к инициативе. Даты её документов указаны в карточке.
+          В годовые итоги входят только подтверждённые запуски выбранного периода.
+        </p>
+      )}
+      {view === "documents" && (
+        <p className="text-sm text-muted-foreground">
+          Откройте документ, чтобы увидеть его инициативы. Тематическая связь означает
+          общую повестку без прямого подтверждения участия в проекте.
+        </p>
+      )}
       {view === "participation" && (
         <p className="text-muted-foreground">
           Многосторонние инициативы за период диплома. Дата сведений указывает,

@@ -106,10 +106,21 @@ def validate(tabs, registry):
         participation = item.get("participation", {})
         if not isinstance(participation, dict):
             raise ValueError(f"Проверьте участие стран: {key}")
+        indirect = item.get("contextLinks", {})
+        if (not isinstance(indirect, dict) or set(indirect)-set(ids) or item["source"] in indirect
+                or any(not isinstance(v, str) or not v.strip() for v in indirect.values())):
+            raise ValueError(f"Проверьте тематические связи: {key}")
+        if "knownBy" in item and (status != "earlier" or year is not None
+                or type(item["knownBy"]) is not int or not 0 < item["knownBy"] < YEARS.start):
+            raise ValueError(f"Проверьте верхнюю границу года запуска: {key}")
+        if "eventDate" in item and (status != "review" or not item.get("event")
+                or item["eventDate"] != docs[item["source"]]["date"]):
+            raise ValueError(f"Проверьте дату события: {key}")
         for country, evidence in participation.items():
             error = f"Проверьте участие страны: {key}, {country}"
             if (country not in ("Вьетнам", "Сингапур") or not isinstance(evidence, dict)
-                    or evidence.get("source") not in ids or not isinstance(evidence.get("role"), str)
+                    or evidence.get("source") not in ids or evidence["source"] in indirect
+                    or not isinstance(evidence.get("role"), str)
                     or not evidence["role"].strip() or not isinstance(evidence.get("date"), str)
                     or evidence["date"] != evidence["date"].strip()):
                 raise ValueError(error)
@@ -121,12 +132,16 @@ def validate(tabs, registry):
         for uid in ids:
             links[uid].append(key)
     context = registry["context"]
+    if registry.get("requireLinks") and context:
+        raise ValueError(f"Нужна привязка документов к инициативам: {sorted(context)}")
     missing = docs.keys() - links.keys() - context.keys()
     conflicts = (context.keys() & links.keys()) | (context.keys()-docs.keys())
     if missing or conflicts or not all(context.values()):
         raise ValueError(f"Нужна сверка. Без решения: {sorted(missing)}. Конфликты: {sorted(conflicts)}")
     for uid, doc in docs.items():
-        doc.update(initiatives=links[uid], context=context.get(uid,""))
+        reasons = {k: records[k]["contextLinks"][uid] for k in links[uid]
+                   if uid in records[k].get("contextLinks", {})}
+        doc.update(initiatives=links[uid], context=context.get(uid,""), contextLinks=reasons)
     return docs, records
 
 

@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { Separator } from "@/components/ui/separator"
-import { listContext, statuses, url, titles } from "../lib/catalog.mjs"
+import { listContext, statuses, url, titles, launchLabel } from "../lib/catalog.mjs"
 
 function Source({ href, children }) {
   return href ? (
@@ -45,11 +45,12 @@ export function Entry({ view, params, data: { record: r, related } }) {
     : [
         [
           "Год запуска",
-          r.year || (r.status === "earlier" ? "До 2019" : "Не установлен"),
+          launchLabel(r),
         ],
         ["Статус", statuses[r.status]],
         ["Формат", r.scope],
         ["Событие", r.event],
+        ["Дата события", r.eventDate],
         [
           "Основной документ",
           <Link className="record-link" href={url("documents", relatedParams, r.source)}>
@@ -83,7 +84,7 @@ export function Entry({ view, params, data: { record: r, related } }) {
             {r.context && (
               <Alert>
                 <Info />
-                <AlertTitle>Только контекст</AlertTitle>
+                <AlertTitle>Без привязки</AlertTitle>
                 <AlertDescription>{r.context}</AlertDescription>
               </Alert>
             )}
@@ -166,12 +167,20 @@ export function Entry({ view, params, data: { record: r, related } }) {
                       </Link>
                     </TableCell>
                     <TableCell className="text-[13px] text-muted-foreground">
-                      {x.date || x.year || statuses[x.status]}
+                      {x.date || launchLabel(x)}
                     </TableCell>
                     <TableCell className="min-w-44 whitespace-normal">
                       <Link className="record-link" href={url(other, relatedParams, x.id)}>
                         {x.title || x.name}
                       </Link>
+                      {r.contextLinks?.[x.id] && (
+                        <div className="mt-2 space-y-1">
+                          <Badge variant="outline">Тематическая связь</Badge>
+                          <p className="text-xs leading-relaxed text-muted-foreground">
+                            {r.contextLinks[x.id]}
+                          </p>
+                        </div>
+                      )}
                     </TableCell>
                   </TableRow>
                 ))}

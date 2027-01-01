@@ -58,10 +58,11 @@ export function Overview({ data, open, params }) {
     status: initiative ? "count" : undefined,
   })
   const review = [
-    ["Уточнить год запуска", data.review, "initiatives", "review"],
-    ["Проверить оригиналы", data.limited, "documents", "limited"],
-    ["Документы без привязки", data.context, "documents", "context"],
-    ["Инициативы до 2019 года", data.earlier, "initiatives", "earlier"],
+    ["Есть прямая связь", data.direct, "documents", "direct"],
+    ["Только тематическая связь", data.thematic, "documents", "thematic"],
+    ...(data.context ? [["Без привязки", data.context, "documents", "context"]] : []),
+    ["Инициативы, начатые до 2019 года", data.earlier, "initiatives", "earlier"],
+    ["Проекты без подтверждённого года запуска", data.review, "initiatives", "review"],
   ]
   return (
     <>
@@ -191,7 +192,11 @@ export function Overview({ data, open, params }) {
       )}
       <Card className="gap-3 pb-3">
         <CardHeader>
-          <CardTitle>Проверка всего корпуса</CardTitle>
+          <CardTitle>Связи во всей таблице</CardTitle>
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            Каждый документ учтён один раз по своей дате. Если проект начался раньше
+            или год запуска неизвестен, публикации о нём всё равно входят в итог за свой год.
+          </p>
         </CardHeader>
         <ItemGroup className="grid px-2 lg:grid-cols-2">
           {review.map(([label, count, target, status]) => (

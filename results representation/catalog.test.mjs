@@ -66,3 +66,18 @@ test('Evidence validation and preferred CSV link',()=>{
  e.role='  '
  assert.equal(query(copy,p).total,0)
 })
+
+test('Direct and thematic links are distinct by document and by initiative',()=>{
+ const copy=structuredClone(data)
+ copy.documents[0].contextLinks={V01:'Общая тема'}
+ copy.documents[1].initiatives.push('V01')
+ copy.documents[1].contextLinks={V01:'Общая тема'}
+ const p={view:'documents',status:'thematic'}
+ assert.equal(query(copy,p).total,1)
+ assert.equal(query(copy,{...p,status:'direct'}).total,23)
+ assert.equal(query(copy,{...p,initiative:'V01'}).total,2)
+ assert.equal(query(copy,{...p,initiative:'A08'}).total,0)
+ assert.ok(query(copy,{...p,format:'csv'}).includes('V01 — Общая тема'))
+ copy.initiatives[0].contextLinks={D1:'Тема'}
+ assert.equal(query(copy,{view:'participation',status:'confirmed'}).total,0)
+})

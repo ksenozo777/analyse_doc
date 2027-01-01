@@ -125,6 +125,26 @@ class AnnualTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate(self.tabs, self.registry)
 
+    def test_thematic_links_do_not_prove_participation(self):
+        self.registry["requireLinks"] = True
+        with self.assertRaisesRegex(ValueError, "D4"):
+            validate(self.tabs, self.registry)
+        self.registry["context"] = {}
+        self.items[1]["documents"].append("D4")
+        self.items[1]["contextLinks"] = {"D4": "Общий план"}
+        build(self.db, self.tabs, self.registry)
+        result = report(self.db)
+        doc = next(d for d in result["documents"] if d["id"] == "D4")
+        self.assertEqual(doc["contextLinks"], {"P2": "Общий план"})
+        self.assertEqual(result["context"], 0)
+        self.items[1]["participation"] = {"Вьетнам": dict(date="2024", role="Участник", source="D4")}
+        with self.assertRaisesRegex(ValueError, "P2"):
+            validate(self.tabs, self.registry)
+        del self.items[1]["participation"]
+        self.items[1]["contextLinks"] = {"D1": "Тема"}
+        with self.assertRaisesRegex(ValueError, "P2"):
+            validate(self.tabs, self.registry)
+
     def test_publication(self):
         from annual import publish
         from pathlib import Path

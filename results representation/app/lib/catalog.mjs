@@ -1,8 +1,14 @@
 export const titles={overview:'Обзор',documents:'Документы',initiatives:'Инициативы',participation:'Участие стран',method:'Методика'}
-export const statuses={count:'Запуск в периоде',earlier:'До 2019 года',review:'Год не установлен'}
+export const statuses={count:'Запуск в 2019–2026',earlier:'Действовала до 2019',review:'Запуск не датирован'}
+export function launchLabel(item){
+ if(item.year)return String(item.year)
+ if(item.knownBy)return 'Не позднее '+item.knownBy
+ return item.status==='earlier'?'До 2019':'Не установлен'
+}
+
 export const series=['Документы','Запуски инициатив']
 export const columns={
- documents:{id:'Код',date:'Дата',title:'Документ',publisher:'Издатель',field:'Тематика',links:'Связи'},
+ documents:{id:'Код',date:'Дата',title:'Документ',publisher:'Издатель',field:'Тематика',links:'Инициативы'},
  initiatives:{id:'Код',year:'Запуск',name:'Инициатива',scope:'Формат',status:'Статус',links:'Документы'},
  participation:{id:'Код',name:'Инициатива',country:'Страна',date:'Дата сведений',role:'Роль',source:'Источник'}
 }
